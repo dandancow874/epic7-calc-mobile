@@ -14,10 +14,14 @@ val tauriProperties = Properties().apply {
 }
 
 android {
+    buildFeatures { buildConfig = true }
     compileSdk = 36
     namespace = "com.epic7.calc.mobile"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
+        val giteeRepo = file("../../../../gitee-repository.txt").readText().trim()
+        require(giteeRepo.isEmpty() || (Regex("[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+").matches(giteeRepo) && giteeRepo.substringAfter("/") !in listOf(".", "..")))
+        buildConfigField("String", "GITEE_REPO", "\"$giteeRepo\"")
         applicationId = "com.epic7.calc.mobile"
         minSdk = 24
         targetSdk = 36

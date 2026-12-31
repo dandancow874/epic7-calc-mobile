@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, MoreHorizontal, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, MoreHorizontal, Plus, ArrowLeftRight, Search, X } from 'lucide-react';
 import { Artifacts } from 'src/assets/data/artifacts';
 import { Heroes } from 'src/assets/data/heroes';
 import { FormDefaults } from 'src/app/models/forms';
@@ -28,7 +28,6 @@ import {
   skillName,
   type UiLanguage,
 } from './data/catalog';
-import { checkAssetsUpdate, importLatestAssets, loadAssetsMarker, type AssetsUpdateState } from './data/assetsUpdater';
 import { createProfile, deleteProfile, hydrateProfilesFromDisk, listProfiles, loadProfile, renameProfile, saveProfile, selectProfile } from './data/profiles';
 import type { ProfileSummary, ProfileValues, Side } from './data/profiles';
 import { loadRecentHeroes, rememberHero } from './data/recents';
@@ -155,7 +154,7 @@ const defenderBuffs = [
   ['targetLingeringFragranceStack', '余香', 'buffs/lingering-fragrance-buff.png'],
 ] as const;
 
-export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: { requestedMode?: AppMode; onModeChange?: (mode: AppMode) => void } = {}) {
+export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange, manageUiScale = true }: { requestedMode?: AppMode; onModeChange?: (mode: AppMode) => void; manageUiScale?: boolean } = {}) {
   const [attackerId, setAttackerId] = useState(() => readCalculatorHero('attacker'));
   const [mode, setModeState] = useState<AppMode>(requestedMode);
   const [mobileExpandedSide, setMobileExpandedSide] = useState<Side | null>(null);
@@ -175,10 +174,7 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
   const [, setAliasVersion] = useState(0);
   const [profileVersion, setProfileVersion] = useState(0);
   const [language, setLanguage] = useState<UiLanguage>(() => (localStorage.getItem('epic7.damageDesk.language.v1') === 'en' ? 'en' : 'cn'));
-  const [assetsState, setAssetsState] = useState<AssetsUpdateState>(() => ({
-    status: 'idle',
-    localDate: loadAssetsMarker().date,
-  }));
+  const [swapping, setSwapping] = useState(false);
   const [recentHeroes, setRecentHeroes] = useState<Record<Side, string[]>>(() => ({
     attacker: loadRecentHeroes('attacker'),
     defender: loadRecentHeroes('defender'),
@@ -197,12 +193,9 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
   const buildSaveTimersRef = useRef<Partial<Record<Side, number>>>({});
 
   useEffect(() => setModeState(requestedMode), [requestedMode]);
-  const collapseFromBlankArea = (event: React.MouseEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement;
-    if (!target.closest('button, input, select, textarea, a, label, [role="button"], [role="slider"], [contenteditable="true"]')) {
-      setMobileExpandedSide(null);
-    }
-  };
+  useEffect(() => {
+    setMobileExpandedSide(null);
+  }, [mode]);
   const setMode = (next: AppMode) => {
     setModeState(next);
     onModeChange?.(next);
@@ -260,11 +253,14 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
   }, []);
 
   useEffect(() => {
+    if (!manageUiScale) return;
     document.body.style.zoom = String(uiScale);
     localStorage.setItem(UI_SCALE_KEY, String(uiScale));
-  }, [uiScale]);
+    return () => { document.body.style.removeProperty('zoom'); };
+  }, [uiScale, manageUiScale]);
 
   useEffect(() => {
+    if (!manageUiScale) return;
     const handleWheel = (event: WheelEvent) => {
       if (!event.ctrlKey) return;
       event.preventDefault();
@@ -281,7 +277,7 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
       window.removeEventListener('wheel', handleWheel);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [manageUiScale]);
 
   useEffect(() => {
     const profile = loadProfile('attacker', attackerId);
@@ -401,6 +397,9 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
     [attacker, defender, defenderId],
   );
 
+  const ravi = useMemo(() => attackerId === 'azure_blood_ravi'
+    ? new DamageEngine(attackerId, artifactId, mergedValues) : null,
+    [attackerId, artifactId, mergedValues]);
   const rows = useMemo<DamageRow[]>(() => {
     try {
       return new DamageEngine(attackerId, artifactId, mergedValues).updateDamages();
@@ -452,8 +451,8 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
         ...current,
         targetMaxHPIncrease: effects.hpIncrease,
         targetDefenseIncrease: effects.defenseIncrease,
-        damageReduction: effects.damageReduction,
-        damageTransfer: effects.damageTransfer,
+        damageReduction: current.useBuildPreset === false && !current.defenderArtifactCode ? current.damageReduction : effects.damageReduction,
+        damageTransfer: current.useBuildPreset === false && !current.defenderArtifactCode ? current.damageTransfer : effects.damageTransfer,
         targetBarrier: configuredDefenderBarrier(withArtifactHP, effects.barrierPercent, Boolean(hasShieldSet), defenderId),
       };
       return (['targetMaxHPIncrease', 'targetDefenseIncrease', 'damageReduction', 'damageTransfer', 'targetBarrier'] as const)
@@ -466,6 +465,10 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
   const updateSide = (side: Side, key: string, value: number | boolean) => {
     const updatedPreset = typeof value === 'number' ? queueBuildStatSave(side, key, value) : null;
     if (side === 'attacker') setAttacker((prev) => {
+      // Keep the other granted buffs when one of the automatic chips is edited.
+      if (ravi && prev.azureRaviTurnStart && key in ravi.turnStartBuffs) {
+        prev = { ...prev, ...ravi.turnStartBuffs, azureRaviTurnStart: false };
+      }
       const statePatch: Partial<ProfileValues> = {};
       if (key === 'attackUp') {
         // The game treats normal and great attack up as one exclusive buff.
@@ -649,21 +652,26 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
             {language.toUpperCase()} <ChevronDown size={16} />
           </button>
           <button
-            className={`asset-update-button ${assetsState.status}`}
+            type="button" className="asset-update-button"
+            disabled={swapping || !profilesReady || attackerId === defenderId || attackerProfileHeroId !== attackerId || defenderProfileHeroId !== defenderId}
+            title={language === 'en' ? 'Swap attacker and defender' : '对调攻防角色'}
+            aria-label={language === 'en' ? 'Swap attacker and defender' : '对调攻防角色'}
             onClick={async () => {
-              setAssetsState((state) => ({ ...state, status: 'checking', message: '检查中' }));
-              const checked = await checkAssetsUpdate();
-              if (checked.status !== 'available') {
-                setAssetsState(checked);
-                return;
-              }
-              setAssetsState({ ...checked, status: 'importing', message: '导入中' });
-              setAssetsState(await importLatestAssets());
+              setSwapping(true);
+              try {
+                // Switching IDs cancels debounced profile saves. Flush each side first.
+                await saveProfile('attacker', attackerId, { ...attacker, artifactId });
+                await saveProfile('defender', defenderId, defender);
+                setAttackerId(defenderId);
+                setDefenderId(attackerId);
+                setRecentHeroes({
+                  attacker: rememberHero('attacker', defenderId),
+                  defender: rememberHero('defender', attackerId),
+                });
+              } finally { setSwapping(false); }
             }}
-            title={assetUpdateTitle(assetsState)}
-            aria-label="导入最新 assets 数据"
           >
-            <RefreshCw size={18} />
+            <ArrowLeftRight size={18} />
           </button>
         </div>
       </header>
@@ -672,20 +680,15 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
         <>
           <section className="duel-grid mobile-duel-grid">
             <section className={`mobile-combatant attack ${mobileExpandedSide === 'attacker' ? 'expanded' : 'collapsed'}`}>
-              <button type="button" className="mobile-combatant__summary" onClick={() => setMobileExpandedSide(current => current === 'attacker' ? null : 'attacker')} aria-expanded={mobileExpandedSide === 'attacker'}>
-                <img src={`/assets/heroes/${attackerId}-icon.png`} onError={fallback('/assets/heroes/missing.png')} alt="" />
-                <span><small>攻击对象</small><strong>{heroName(attackerId)}</strong><em>{attackerBuilds.find((preset) => preset.id === attackerBuildId)?.name || '手动面板'} · 攻击 {Math.round(Number(mergedValues.attack || 0))}</em></span>
-                {(attackerLibraryArtifact || artifactId !== 'noProc') && <img className="mobile-combatant__artifact" src={attackerLibraryArtifact?.image || `/assets/artifacts/${Artifacts[artifactId]?.id || 'noProc'}.png`} onError={fallback('/assets/artifacts/noProc.png')} alt="" />}
-                {mobileExpandedSide === 'attacker' ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
-              </button>
-              <button type="button" className="mobile-combatant__collapse" onClick={() => setMobileExpandedSide(null)} aria-label="收起攻击对象"><ChevronUp size={18} />收起</button>
-              <div className="mobile-combatant__body" onClick={collapseFromBlankArea}>
+              <MobileCombatant open={mobileExpandedSide === 'attacker'} onOpen={() => setMobileExpandedSide('attacker')}
+                onClose={() => setMobileExpandedSide(null)} targetHP={targetFinalMaxHP} skillRows={rows} onLevel={updateSkillLevel}>
               <CombatPanel
               side="attacker"
               heroId={attackerId}
               artifactId={artifactId}
               attackerLibraryArtifact={attackerLibraryArtifact}
-              values={mergedValues}
+              values={ravi ? { ...mergedValues, ...ravi.turnStartBuffs } : mergedValues}
+              raviSummary={ravi?.turnStartSummary}
               title="攻击对象"
               tone="attack"
               profileName={attackerProfileName}
@@ -704,17 +707,11 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
               onUseBuildPreset={(checked) => toggleBuildPreset('attacker', checked)}
               hasAdditionalDamage={attackerHasAdditionalDamage}
             />
-              </div>
+              </MobileCombatant>
             </section>
             <section className={`mobile-combatant defense ${mobileExpandedSide === 'defender' ? 'expanded' : 'collapsed'}`}>
-              <button type="button" className="mobile-combatant__summary" onClick={() => setMobileExpandedSide(current => current === 'defender' ? null : 'defender')} aria-expanded={mobileExpandedSide === 'defender'}>
-                <img src={`/assets/heroes/${defenderId}-icon.png`} onError={fallback('/assets/heroes/missing.png')} alt="" />
-                <span><small>防守对象</small><strong>{heroName(defenderId)}</strong><em>{defenderBuilds.find((preset) => preset.id === defenderBuildId)?.name || '手动面板'} · 生命 {Math.round(targetFinalMaxHP).toLocaleString('zh-CN')}</em></span>
-                <img className="mobile-combatant__artifact" src={defenderArtifact?.image || '/assets/artifacts/noProc.png'} onError={fallback('/assets/artifacts/noProc.png')} alt="" />
-                {mobileExpandedSide === 'defender' ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
-              </button>
-              <button type="button" className="mobile-combatant__collapse" onClick={() => setMobileExpandedSide(null)} aria-label="收起防守对象"><ChevronUp size={18} />收起</button>
-              <div className="mobile-combatant__body" onClick={collapseFromBlankArea}>
+              <MobileCombatant open={mobileExpandedSide === 'defender'} onOpen={() => setMobileExpandedSide('defender')}
+                onClose={() => setMobileExpandedSide(null)} targetHP={targetFinalMaxHP} skillRows={rows} onLevel={updateSkillLevel}>
               <CombatPanel
               side="defender"
               heroId={defenderId}
@@ -734,10 +731,11 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
               useBuildPreset={defender.useBuildPreset !== false}
               onUseBuildPreset={(checked) => toggleBuildPreset('defender', checked)}
             />
-              </div>
+              </MobileCombatant>
             </section>
           </section>
 
+          <h2 className="mobile-damage-title">技能伤害</h2>
           <DamageTable
             heroId={attackerId}
             hero={hero}
@@ -800,6 +798,7 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
             const updatedPreset = queueBuildArtifactSave('defender', code, 30);
             setDefender((current) => ({
               ...current,
+              ...(current.defenderArtifactCode && !code ? { damageReduction: 0, damageTransfer: 0 } : {}),
               defenderArtifactCode: code,
               defenderArtifactLevel: 30,
               targetBarrierPercent: null,
@@ -818,7 +817,7 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
         <StateModal
           heroId={attackerId}
           hasAdditionalDamage={attackerHasAdditionalDamage}
-          values={attacker}
+          values={ravi ? { ...attacker, ...ravi.turnStartBuffs } : attacker}
           onClose={() => setMoreOpen(false)}
           onChange={(key, value) => updateSide('attacker', key, value)}
         />
@@ -971,6 +970,7 @@ export function CalculatorWorkspace({ requestedMode = 'damage', onModeChange }: 
 }
 
 function CombatPanel(props: {
+  raviSummary?: string;
   side: Side;
   heroId: string;
   artifactId?: string;
@@ -1005,7 +1005,11 @@ function CombatPanel(props: {
     : numberFields[props.side];
   const panelDefense = Number(props.values.targetDefense ?? 1000);
   const openingBonus = openingDefenseBonus(Number(props.values.targetAttack ?? 0), panelDefense);
-      const commonAttackerBuffs = [
+  const commonAttackerBuffs = [
+    ...(props.heroId === 'azure_blood_ravi' ? [
+      ['azureRaviCritChance', '暴击率提升', 'buffs/critical-chance-buff.webp'] as const,
+      extraAttackerBuffs[0],
+    ] : []),
     ...mainAttackerBuffs,
     ...(props.hasAdditionalDamage ? [['pursuitSet', '追击套', 'sets/pursuit-set.png'] as const] : []),
   ];
@@ -1129,6 +1133,7 @@ function CombatPanel(props: {
 
       {props.side === 'defender' && hero.equalizesAttackDefense && <p className="opening-stat-note">开局防御 {(panelDefense + openingBonus).toLocaleString()}（固定增加 {openingBonus.toLocaleString()}），防御提升和破甲只影响面板防御。</p>}
 
+      {props.raviSummary && <small>{props.raviSummary}</small>}
       {specialFields.length > 0 && <h3 className="section-label">角色特性</h3>}
 
       {props.side === 'attacker' && specialFields.some(isLinkedTargetField) && (
@@ -1252,9 +1257,10 @@ function SpecialInput(props: {
 
 function StatField(props: { label: string; value: number; min: number; max: number; inputMax?: number; locked?: boolean; leadingInput?: React.ReactNode; hint?: string; onChange: (value: number) => void }) {
   return (
-    <label className={`stat-field${props.leadingInput ? ' with-ratio' : ''}`} title={props.hint ?? (props.inputMax && props.inputMax > props.max ? '可手动输入Boss生命值；滑条保留常用范围' : undefined)}>
+    <div role="group" aria-label={props.label} className={`stat-field${props.leadingInput ? ' with-ratio' : ''}`} title={props.hint ?? (props.inputMax && props.inputMax > props.max ? '可手动输入Boss生命值；滑条保留常用范围' : undefined)}>
       <span>{props.label}</span>
-      <input
+      <div className="mobile-range">
+      <input aria-label={props.label}
         type="range"
         min={props.min}
         max={props.max}
@@ -1262,10 +1268,12 @@ function StatField(props: { label: string; value: number; min: number; max: numb
         disabled={props.locked}
         onChange={(event) => props.onChange(clampNumber(event.target.value, props.min, props.max))}
       />
+      {!props.locked && <RangeGesture value={props.value} min={props.min} max={props.max} onChange={props.onChange} />}
+      </div>
       {props.leadingInput}
       {props.locked ? <output className="number-box locked-number">{props.value}</output> : <NumberDraftInput
         className="number-box"
-        ariaLabel={props.leadingInput ? '防护罩数值' : undefined}
+        ariaLabel={props.leadingInput ? '防护罩数值' : props.label}
         min={props.min}
         max={props.inputMax ?? props.max}
         value={props.value}
@@ -1273,7 +1281,7 @@ function StatField(props: { label: string; value: number; min: number; max: numb
         blankWhenEmpty={false}
         onCommit={props.onChange}
       />}
-    </label>
+    </div>
   );
 }
 
@@ -1407,16 +1415,7 @@ function DamageTable(props: {
                     <span className="skill-cell">
                       <img src={skillIcon(props.heroId, row.skill)} onError={fallback('/assets/skills/missing.png')} alt="" />
                       <span>{skillName(row.skill)}{row.variant ? `(${row.variant})` : ''}{row.breakdown ? (row.skill.endsWith('_soulburn') ? '（烧魂·合计）' : '（合计）') : (row.skill.endsWith('_soulburn') ? '（烧魂）' : '')}</span>
-                      <NumberDraftInput
-                        className="level-input"
-                        value={Number(props.values[levelKey] ?? max)}
-                        min={0}
-                        max={max}
-                        emptyValue={max}
-                        blankWhenEmpty={false}
-                        onCommit={(value) => props.onSkillLevel(base, value)}
-                      />
-                    </span>
+                      </span>
                   </td>
                   <DamageCell value={row.crit} targetMaxHP={props.targetMaxHP} targetBarrier={props.targetBarrier} />
                   <DamageCell value={row.crush} targetMaxHP={props.targetMaxHP} targetBarrier={props.targetBarrier} />
@@ -2003,14 +2002,6 @@ function recentRank(id: string, recentHeroes: string[]) {
   return index === -1 ? 999 : index;
 }
 
-function assetUpdateTitle(state: AssetsUpdateState) {
-  const parts = ['导入最新 assets 数据'];
-  if (state.localDate) parts.push(`本地：${state.localDate}`);
-  if (state.remoteDate) parts.push(`最新：${state.remoteDate}`);
-  if (state.message) parts.push(state.message);
-  return parts.join('\n');
-}
-
 function ocrStateText(state: 'idle' | 'reading' | 'done' | 'error', count: number, applied: boolean) {
   if (state === 'reading') return '识别中';
   if (state === 'done') return applied ? `识别到 ${count} 行，已填表` : (count ? `识别到 ${count} 行，请手动确认` : '没有识别到 CR');
@@ -2451,4 +2442,186 @@ function readCalculatorHero(side: Side) {
 
 function clampScale(value: number) {
   return Math.min(UI_SCALE_MAX, Math.max(UI_SCALE_MIN, Number(value.toFixed(2))));
+}
+
+// Android-only presentation. Keep the shared CombatPanel as the editor.
+const mobileTraitLabels: Record<string, string> = {
+  casterMaxHP: '生命', casterDefense: '防御', casterSpeed: '速度',
+  casterCurrentHPPercent: '当前血量', casterCurrentHP: '当前生命', casterMaxHPIncrease: '生命增加',
+  casterInjuryPercent: '伤口比例',
+  casterFocus: '专注', casterFightingSpirit: '斗志', casterEffectiveness: '效果命中',
+  effectResistance: '效果抗性', casterNumberOfBuffs: '强化数', numberOfSouls: '灵魂',
+  nilPassiveStack: '被动层数', nilPassiveEnhance: '被动强化', renoaSoulBullets: '镇魂子弹',
+  skill1Stack: 'S1 层数', skill3Stack: 'S3 层数',
+  attackSkillStack: '攻击层数', nonAttackSkillStack: '非攻击层数', singleAttackStack: '单攻层数',
+  AOEStack: '群攻层数', criticalHitStack: '暴击层数', turnStack: '回合数',
+  casterAttackedStack: '受击次数', casterFractureStack: '龟裂层数', casterPromotionStack: '升级层数',
+  casterSpoilsStack: '贵重物品', dualAttackStack: '夹攻次数', soulburnStack: '烧魂次数',
+  enemyCounterStack: '敌方反击', numberOfTargets: '目标数', numberOfHits: '命中数',
+  numberOfDeaths: '死亡数', heroLevel: '角色等级', targetSpeed: '目标速度',
+  targetAttack: '目标攻击', targetMaxHP: '目标生命', targetCurrentHP: '目标当前生命',
+  targetCurrentHPPercent: '目标血量', targetInjuryPercent: '目标伤口比', targetInjuries: '目标伤口',
+  targetBurnDetonate: '烧伤回合', targetBleedDetonate: '出血回合', targetBombDetonate: '炸弹数',
+  targetNumberOfBleeds: '出血数', targetNumberOfDebuffs: '目标弱化数', enemyNumberOfDebuffs: '敌方弱化数',
+  allyMaxHP: '前排生命', allyMaxHPIncrease: '前排生命增加', highestAllyAttack: '队友最高攻击',
+  alliesNumberOfBuffs: '我方强化数',
+};
+
+function MobileCombatant({ children, open, onOpen, onClose, targetHP, skillRows, onLevel }: {
+  children: React.ReactElement<React.ComponentProps<typeof CombatPanel>>;
+  open: boolean; onOpen: () => void; onClose: () => void; targetHP: number;
+  skillRows: DamageRow[]; onLevel: (skill: string, level: number) => void;
+}) {
+  const p = children.props;
+  const hero = Heroes[p.heroId] || Heroes.abigail;
+  const attack = p.side === 'attacker';
+  const v = p.values;
+  const build = p.useBuildPreset && p.buildOptions.find(b => b.id === p.buildId);
+  const art = attack ? p.attackerLibraryArtifact : p.defenderArtifact;
+  const artId = p.artifactId || 'noProc';
+  const artIcon = art?.image || '/assets/artifacts/' + (Artifacts[artId]?.id || 'noProc') + '.png';
+  const artName = art?.name || (attack && artId !== 'noProc' ? artifactName(artId) : '不使用神器');
+  const stats: [string, number, string][] = [];
+  const add = (label: string, value: unknown, percent = false, optional = false) => {
+    const n = Number(value ?? 0);
+    if (Number.isFinite(n) && (!optional || n !== 0)) stats.push([label, n, percent ? '%' : '']);
+  };
+  if (attack) {
+    add('攻击', v.attack);
+    add('爆伤', v.critDamage, true);
+    // Profiles store defaults for every hero. Only show stats used by this editor.
+    const fields = new Set(withDerivedCalculatorFields([
+      ...hero.heroSpecific, ...(Artifacts[artId]?.artifactSpecific || []),
+    ], p.heroId));
+    for (const [key, label] of Object.entries(mobileTraitLabels)) {
+      if (!fields.has(key) || (p.useDefenderPreset !== false && ['targetMaxHP','targetCurrentHP'].includes(key))) continue;
+      const value = key === 'casterInjuryPercent' && p.heroId === 'fenne'
+        ? new DamageEngine(p.heroId, artId, v).form.casterInjuryPercent
+        : v[key] ?? FormDefaults[key]?.defaultValue;
+      const ratio = key.endsWith('HPPercent');
+      if (ratio && Number(value) === 100) continue;
+      add(label, value, ratio || key.endsWith('Percent') || key.endsWith('Increase')
+        || key === 'casterEffectiveness' || key === 'effectResistance', !ratio);
+    }
+    add('增伤', v.damageIncrease, true);
+    add('攻击刻印', v.attackImprint, true, true);
+    add('攻击增加', v.attackIncrease, true, true);
+  } else {
+    add('生命', targetHP);
+    add('防御', v.targetDefense);
+    if (hero.equalizesAttackDefense) add('攻击', v.targetAttack);
+    if (art?.code === 'noble-oath') add('当前血量', v.targetCurrentHPPercent ?? 100, true);
+    add('防护罩', v.targetBarrier);
+    add('减伤', v.damageReduction, true);
+    add('限伤', v.damageLimit, true, true);
+    add('额外伤害减少', v.additionalDamageReduction, true, true);
+    add('分摊', v.damageTransfer, true, true);
+    add('穿透抗性', v.penetrationResistance, true, true);
+  }
+  const icons = new Map<string,string>();
+  const stacks = new Map<string,number>();
+  const sets = build ? build.sets : [];
+  for (const code of new Set(sets)) {
+    if (attack && code === 'set_torrent') continue; // Use the live chip count below.
+    const set = equipmentSet(code);
+    const count = sets.filter(item => item === code).length;
+    icons.set(set.icon, set.name);
+    if (count > 1) stacks.set(set.icon, count);
+  }
+  const effects = attack ? [...mainAttackerBuffs, ...extraAttackerBuffs,
+    ['decreasedAttack','攻击力降低','debuffs/attack-debuff.png'],
+    ['casterLingeringFragranceStack','余香','buffs/lingering-fragrance-buff.png'],
+    ['casterDivinityStack','神圣','buffs/divinity-buff.webp']]
+    : [...defenderBuffs, ['targetDivinityStack','神圣','buffs/divinity-buff.webp']];
+  for (const [key,label,path] of effects) {
+    if (!v[key]) continue;
+    const src = path === 'dynamic:advantage' ? 'elements/' + (hero.element === 'aether' ? 'aether' : counterElement(hero.element)) + '.png' : path;
+    if (src.startsWith('sets/') && [...icons.values()].includes(label)) continue;
+    const url = '/assets/' + src;
+    const limit = key === 'casterLingeringFragranceStack' ? 5 : key === 'casterDivinityStack' ? 4 : stateStackLimit(key);
+    if (limit) {
+      const count = Math.min(limit, Math.max(0, Number(v[key])));
+      if (!count) continue;
+      stacks.set(url, count);
+    }
+    icons.set(url,label);
+  }
+  if (attack && p.heroId === 'azure_blood_ravi' && v.azureRaviCritChance) {
+    icons.set('/assets/buffs/critical-chance-buff.webp','暴击率提升');
+  }
+  if (attack && v.attackUpGreat) icons.set('/assets/buffs/greater-attack-buff.png','攻击大提升');
+  if (attack && v.casterHasIncreasePenetrationGreater) icons.set('/assets/buffs/increase-penetration-greater-buff.png','穿透大幅提升');
+  const skills = new Set(skillRows.map(row => row.skillId?.match(/^s[123]/)?.[0] || row.skill.match(/s[123]/)?.[0] || 's1'));
+  return <>
+    <button type="button" className="mobile-combatant__summary" onClick={onOpen} aria-expanded={open} aria-haspopup="dialog">
+      <span className="card-label">{p.title}<span>调整 〉</span></span>
+      <span className="card-person">
+        <img src={'/assets/heroes/' + p.heroId + '-icon.png'} onError={fallback('/assets/heroes/missing.png')} alt=""/>
+        <span><strong>{heroName(p.heroId)}</strong>
+          <img src={'/assets/elements/' + hero.element + '.png'} alt={hero.element}/>
+          <img src={'/assets/classes/' + hero.class + '.png'} alt={hero.class}/>
+        </span>
+      </span>
+      <span className="card-art"><img src={artIcon} onError={fallback('/assets/artifacts/noProc.png')} alt=""/>
+        <span>{artName}</span>{(art || artId !== 'noProc') && <b>+{Number(v[attack ? 'artifactLevel' : 'defenderArtifactLevel'] ?? 30)}</b>}
+      </span>
+      {stats.map(([name,value,suffix]) => <span key={String(name)} className="card-stat">{name}<b>{Number(value ?? 0).toLocaleString('zh-CN')}{suffix}</b></span>)}
+      <span className="card-effects">{Array.from(icons, ([src,name]) => stacks.has(src)
+        ? <span className="card-stack" key={src}><img src={src} alt=""/>{name.replace(/套$/, '')} <b>{stacks.get(src)}</b></span>
+        : <img key={src} src={src} alt={name} title={name}/>)}
+        {!icons.size && <span>{build ? build.name : '手动面板'}</span>}
+      </span>
+    </button>
+    {open && <div className="combat-scrim" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-label={'调整' + p.title} className="mobile-combatant__body">
+        <div className="combat-sheet-head"><b>{p.title}</b><button type="button" className="mobile-combatant__collapse" onClick={onClose}>完成</button></div>
+        {children}
+        {attack && <div className="mobile-levels">{Array.from(skills, base => {
+          const max = hero.skills[base]?.enhance.length || 0;
+          if (!max) return null;
+          return <label key={base}>{base.toUpperCase()} 强化<NumberDraftInput className="level-input" ariaLabel={base+'强化'}
+            value={Number(v['molagoras' + base.slice(1)] ?? max)} min={0} max={max} emptyValue={max} blankWhenEmpty={false}
+            onCommit={value => onLevel(base,value)}/></label>;
+        })}</div>}
+      </div>
+    </div>}
+  </>;
+}
+
+// Leave vertical movement to the sheet. A touch must drag horizontally to edit.
+function RangeGesture({ value, min, max, onChange }: { value:number; min:number; max:number; onChange:(n:number)=>void }) {
+  const start = useRef<{ id:number; x:number; y:number; horizontal:boolean } | null>(null);
+  return <span className="range-gesture" aria-hidden="true"
+    onPointerDown={e => {
+      if (!e.isPrimary) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      start.current = { id:e.pointerId, x:e.clientX, y:e.clientY, horizontal:false };
+    }}
+    onPointerMove={e => {
+      const origin = start.current;
+      if (!origin || origin.id !== e.pointerId) return;
+      if (!origin.horizontal) {
+        const dx = Math.abs(e.clientX - origin.x), dy = Math.abs(e.clientY - origin.y);
+        if (Math.max(dx, dy) < 8) return;
+        if (dy >= dx) { start.current = null; return; }
+        origin.horizontal = true;
+      }
+      const rect = e.currentTarget.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 8) / Math.max(1, rect.width - 16)));
+      // Preview the drag locally. A canceled gesture must not mutate the saved profile.
+      const slider = e.currentTarget.previousElementSibling as HTMLInputElement;
+      slider.value = String(Math.round(min + ratio * (max - min)));
+    }}
+    onPointerUp={e => {
+      const slider = e.currentTarget.previousElementSibling as HTMLInputElement;
+      if (start.current?.id === e.pointerId && start.current.horizontal) onChange(slider.valueAsNumber);
+      start.current = null;
+    }}
+    onPointerCancel={e => {
+      const slider = e.currentTarget.previousElementSibling as HTMLInputElement;
+      slider.value = String(value);
+      start.current = null;
+    }}
+    onLostPointerCapture={() => { start.current = null; }}
+  />;
 }

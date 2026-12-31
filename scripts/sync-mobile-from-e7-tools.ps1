@@ -41,7 +41,12 @@ foreach ($relativePath in $sharedFiles) {
   if (-not (Test-Path -LiteralPath $source)) { throw "Missing source file: $source" }
   $target = Join-Path $TargetRoot $relativePath
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-  Copy-Item -LiteralPath $source -Destination $target -Force
+  if ($relativePath -eq 'src\CalculatorWorkspace.tsx') {
+    & node (Join-Path $PSScriptRoot 'merge-mobile-calculator.mjs') $source $target
+    if ($LASTEXITCODE -ne 0) { throw 'Mobile calculator layout merge failed' }
+  } else {
+    Copy-Item -LiteralPath $source -Destination $target -Force
+  }
   Write-Host "Synced $relativePath"
 }
 

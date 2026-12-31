@@ -16,6 +16,11 @@ export function handleMobileBack(): boolean {
     input.blur();
     return true;
   }
+  const sheet = document.querySelector<HTMLButtonElement>('.mobile-combatant__collapse');
+  if (sheet) {
+    sheet.click();
+    return true;
+  }
   return false;
 }
 

@@ -36,10 +36,13 @@ try {
       }
       await reset();
       await gesture(30, 0);
+      // The WebView paints the committed numeric value after the touchend event.
+      await page.waitForFunction(([el, old]) => el.value !== old, [await input.elementHandle(), value], { timeout: 2000 });
       assert.notEqual(await input.inputValue(), value, `${name} horizontal drag must work`);
       // Numeric editing remains available after touch.
       await reset();
       assert.equal(await input.inputValue(), value);
+      await card.locator('.mobile-combatant__collapse').tap();
     }
     console.log(`PASS ${width}: touch-down/tap/vertical/cancel preserved stats; horizontal drag and input work`);
     await page.close();

@@ -1,7 +1,9 @@
+import domesticRepo from '../../gitee-repository.txt?raw';
+
 const RELEASES_URL = 'https://api.github.com/repos/dandancow874/epic7-calc-mobile/releases/latest';
-const APK_PATTERN = /^Epic7-Calc-Mobile-v(\d+\.\d+\.\d+)-arm64\.apk$/;
 
 export type AndroidUpdate = {
+  channels: { name: string; url: string; size: number }[];
   currentVersion: string;
   latestVersion: string;
   downloadUrl: string;
@@ -28,32 +30,46 @@ declare global {
 
 export const CURRENT_ANDROID_VERSION = normalizeVersion(__APP_VERSION__);
 
-let startupCheckStarted = false;
+let startupCheck: Promise<AndroidUpdate | null> | undefined;
 
-/** The app calls this once per process start. Failures stay silent by design. */
-export async function checkAndroidUpdateOnce(): Promise<AndroidUpdate | null> {
-  if (startupCheckStarted || !window.Epic7Updater) return null;
-  startupCheckStarted = true;
-  const release = await fetchLatestRelease();
-  if (!release?.tag_name) return null;
-  const latestVersion = normalizeVersion(release.tag_name);
-  if (compareVersions(latestVersion, CURRENT_ANDROID_VERSION) <= 0) return null;
-  const asset = release.assets?.find(item => !!item.name && APK_PATTERN.test(item.name));
-  if (!asset?.name || !asset.browser_download_url) return null;
+// Share the in-flight result when React remounts the startup prompt.
+export function checkAndroidUpdateOnce(): Promise<AndroidUpdate | null> {
+  if (!window.Epic7Updater) return Promise.resolve(null);
+  return startupCheck ??= checkChannels(domesticRepo.trim());
+}
+
+export async function checkChannels(repo: string): Promise<AndroidUpdate | null> {
+  const sources = [{ name: '国外 GitHub', api: RELEASES_URL, root: 'https://github.com/dandancow874/epic7-calc-mobile' }];
+  if (/^[\w-]+\/[\w.-]+$/.test(repo) && !/\/\.{1,2}$/.test(repo)) {
+    sources.unshift({ name: '国内 Gitee', api: 'https://gitee.com/api/v5/repos/' + repo + '/releases/latest', root: 'https://gitee.com/' + repo });
+  }
+  const results = await Promise.all(sources.map(async source => {
+    const release = await fetchLatestRelease(source.api);
+    if (!release || !/^v?\d+\.\d+\.\d+$/.test(release.tag_name ?? '') || !Array.isArray(release.assets)) return null;
+    const tag = release.tag_name!;
+    const version = normalizeVersion(tag);
+    if (compareVersions(version, CURRENT_ANDROID_VERSION) <= 0) return null;
+    const fileName = 'Epic7-Calc-Mobile-v' + version + '-arm64.apk';
+    const asset = release.assets.find(item => item?.name === fileName);
+    if (!asset) return null;
+    const url = source.root + '/releases/download/' + tag + '/' + fileName;
+    return { release, version, fileName, channel: { name: source.name, url, size: Math.max(0, Number(asset.size) || 0) } };
+  }));
+  const available = results.filter(item => item !== null).sort((a,b) => compareVersions(b.version, a.version));
+  if (!available.length) return null;
+  const {release, version, fileName, channel} = available[0];
   return {
-    currentVersion: CURRENT_ANDROID_VERSION,
-    latestVersion,
-    downloadUrl: asset.browser_download_url,
-    downloadSize: Math.max(0, asset.size || 0),
-    fileName: asset.name,
-    releaseName: release.name?.trim() || `v${latestVersion}`,
-    releaseNotes: release.body?.trim() || '该版本未填写更新说明。',
+    channels: available.filter(item => item.version === version).map(item => item.channel),
+    currentVersion: CURRENT_ANDROID_VERSION, latestVersion: version, fileName,
+    downloadUrl: channel.url, downloadSize: channel.size,
+    releaseName: release.name || 'v' + version,
+    releaseNotes: release.body || '该版本未填写更新说明。',
   };
 }
 
-export function downloadAndroidUpdate(update: AndroidUpdate) {
+export function downloadAndroidUpdate(update: AndroidUpdate, index = 0) {
   if (!window.Epic7Updater) throw new Error('当前环境不支持APK安装');
-  window.Epic7Updater.downloadAndInstall(update.downloadUrl, update.fileName);
+  window.Epic7Updater.downloadAndInstall(update.channels[index].url, update.fileName);
 }
 
 export function formatDownloadSize(bytes: number) {
@@ -74,12 +90,12 @@ export function compareVersions(left: string, right: string) {
   return 0;
 }
 
-async function fetchLatestRelease(): Promise<GitHubRelease | null> {
+async function fetchLatestRelease(api: string): Promise<GitHubRelease | null> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 8000);
   try {
-    const response = await fetch(RELEASES_URL, {
-      headers: { Accept: 'application/vnd.github+json' },
+    const response = await fetch(api, {
+      headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
     return response.ok ? await response.json() : null;
@@ -91,5 +107,5 @@ async function fetchLatestRelease(): Promise<GitHubRelease | null> {
 }
 
 export function resetAndroidUpdateCheckForTests() {
-  startupCheckStarted = false;
+  startupCheck = undefined;
 }

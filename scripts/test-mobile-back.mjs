@@ -15,13 +15,14 @@ try {
   await page.locator('.searchbox input').fill('雅碧凯');
   assert.equal(await back(), true, 'back closes hero search even with focused input');
   await page.locator('.picker').waitFor({ state: 'hidden' });
-  assert.equal(await back(), false);
+  await page.locator('.mobile-combatant__body').waitFor();
   await page.locator('.mobile-combatant.attack .artifact-icon-button').click();
   await page.locator('.picker').waitFor();
   assert.equal(await back(), true);
   await page.locator('.picker').waitFor({ state: 'hidden' });
   await page.locator('.mobile-combatant.attack [data-artifact-level]').click();
   assert.equal(await back(), true, 'input focus consumes return');
+  assert.equal(await back(), true, 'back closes the adjustment sheet');
   assert.equal(await back(), false, 'next return requests confirmation, not automatic exit');
   await page.getByRole('button', { name: '打开工具导航' }).click();
   await page.locator('.mobile-drawer nav button').filter({ hasText: '角色装备' }).click();

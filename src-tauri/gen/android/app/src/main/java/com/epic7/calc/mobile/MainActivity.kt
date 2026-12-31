@@ -101,8 +101,12 @@ class MainActivity : TauriActivity() {
   private fun startApkDownload(url: String, fileName: String) {
     val uri = runCatching { Uri.parse(url) }.getOrNull()
     val validName = Regex("^Epic7-Calc-Mobile-v\\d+\\.\\d+\\.\\d+-arm64\\.apk$").matches(fileName)
-    val validUrl = uri?.scheme == "https" && uri.host == "github.com"
-      && uri.path?.startsWith("/dandancow874/epic7-calc-mobile/releases/download/") == true
+    val version = fileName.removePrefix("Epic7-Calc-Mobile-v").removeSuffix("-arm64.apk")
+    val roots = mutableListOf("https://github.com/dandancow874/epic7-calc-mobile")
+    if (BuildConfig.GITEE_REPO.isNotEmpty()) roots.add("https://gitee.com/" + BuildConfig.GITEE_REPO)
+    val validUrl = roots.any { root ->
+      url == "$root/releases/download/v$version/$fileName" || url == "$root/releases/download/$version/$fileName"
+    }
     if (!validName || !validUrl) {
       AlertDialog.Builder(this).setTitle("更新失败").setMessage("更新包地址无效。")
         .setPositiveButton("确定", null).show()

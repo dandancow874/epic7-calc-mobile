@@ -63,7 +63,7 @@ button { touch-action: manipulation; }
 .mobile-drawer__icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 12px; color: var(--mobile-gold); background: rgba(255,255,255,.055); }
 .mobile-drawer > p { margin: 24px 4px 0; color: #777d77; font-size: 12px; }
 
-.mobile-combatant__summary { display: none; }
+
 
 @media (min-width: 0px) {
   .app-shell { width: 100%; min-height: 0; padding: 0 10px calc(22px + env(safe-area-inset-bottom)); }
@@ -73,23 +73,6 @@ button { touch-action: manipulation; }
   .save-state, .language-button, .asset-update-button { min-height: 36px; padding: 0 10px; font-size: 12px; border-radius: 10px; }
   .asset-update-button { width: 36px; padding: 0; }
 
-  .mobile-duel-grid { display: grid; min-height: 0; gap: 10px; }
-  .mobile-combatant { min-width: 0; border: 1px solid var(--mobile-line); border-radius: 16px; overflow: hidden; background: var(--mobile-surface); }
-  .mobile-combatant.attack { border-left: 4px solid var(--mobile-attack); }
-  .mobile-combatant.defense { border-left: 4px solid var(--mobile-defense); }
-  .mobile-combatant__summary { width: 100%; min-height: 82px; padding: 10px 12px; display: grid; grid-template-columns: 56px minmax(0,1fr) 40px 20px; align-items: center; gap: 10px; text-align: left; color: var(--mobile-text); border: 0; background: transparent; }
-  .mobile-combatant__summary > img:first-child { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; }
-  .mobile-combatant__summary > span { min-width: 0; display: grid; gap: 2px; }
-  .mobile-combatant__summary small { color: var(--mobile-attack); font-size: 11px; font-weight: 800; }
-  .mobile-combatant.defense .mobile-combatant__summary small { color: var(--mobile-defense); }
-  .mobile-combatant__summary strong, .mobile-combatant__summary em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mobile-combatant__summary strong { font-size: 17px; }
-  .mobile-combatant__summary em { color: var(--mobile-muted); font-size: 11px; font-style: normal; }
-  .mobile-combatant__artifact { width: 40px !important; height: 40px !important; object-fit: contain !important; border-radius: 0 !important; }
-  .mobile-combatant.collapsed .mobile-combatant__body { display: none; }
-  .mobile-combatant.expanded .mobile-combatant__summary { display: none; }
-  .mobile-combatant__collapse { display: flex; align-items: center; justify-content: center; gap: 5px; margin-left: auto; min-height: 44px; padding: 0 14px; color: var(--mobile-muted); border: 0; background: transparent; }
-  .mobile-combatant.collapsed .mobile-combatant__collapse { display: none; }
   .mobile-combatant .combat-panel { border: 0; border-radius: 0; padding: 14px 12px 18px; box-shadow: none; }
   .mobile-combatant .combat-panel.attack, .mobile-combatant .combat-panel.defense { color: var(--mobile-text); background: transparent; }
 
@@ -120,23 +103,6 @@ button { touch-action: manipulation; }
   .damage-source-badge { min-height: 36px; font-size: 12px; }
   .damage-source-badge img { width: 25px; height: 25px; }
   .damage-source-badge strong { font-size: 16px; }
-  .damage-dock table, .damage-dock tbody { width: 100%; display: block; }
-  .damage-dock thead { display: none; }
-  .damage-dock tbody { padding: 8px; }
-  .damage-dock tr { margin: 0 0 8px; padding: 10px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; border: 1px solid var(--mobile-line); border-radius: 13px; background: var(--mobile-surface-raised); }
-  .damage-dock td { min-width: 0; padding: 0 !important; border: 0 !important; }
-  .damage-dock td:first-child { grid-column: 1 / -1; padding-bottom: 8px !important; border-bottom: 1px solid var(--mobile-line) !important; }
-  .damage-dock td:not(:first-child) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 5px; }
-  .damage-dock td:nth-child(2)::before { content: '暴击'; }
-  .damage-dock td:nth-child(3)::before { content: '强击'; }
-  .damage-dock td:nth-child(4)::before { content: '普通'; }
-  .damage-dock td:nth-child(5)::before { content: '闪避'; }
-  .damage-dock td:not(:first-child)::before { color: var(--mobile-muted); font-size: 11px; }
-  .skill-cell { justify-content: flex-start; }
-  .damage-value { font-size: 20px; text-align: right; }
-  .damage-percent { grid-column: 2; text-align: right; }
-  .damage-detail-row { margin-left: 14px !important; background: #191c1a !important; }
-
   .speed-solver-page, .readiness-page { margin-top: 0; }
   .speed-grid, .readiness-grid { grid-template-columns: 1fr !important; }
   .screenshot-card { display: none; }
@@ -200,11 +166,7 @@ body { font-size: 14px; line-height: 1.4; }
 .mobile-appbar__brand { font-size: 15px; }
 .mobile-appbar > strong { font-size: 12px; }
 .topbar { height: 42px; }
-.mobile-combatant__summary { min-height: 70px; padding: 8px 10px; grid-template-columns: 48px minmax(0,1fr) 36px 20px; gap: 7px; }
-.mobile-combatant__summary > img:first-child { width: 48px; height: 48px; }
-.mobile-combatant__summary strong { font-size: 16px; }
 .mobile-combatant .combat-panel { padding: 8px 10px 12px; }
-.mobile-combatant__collapse { width: 100%; justify-content: flex-end; min-height: 44px; font-size: 12px; }
 .mobile-combatant .panel-head { cursor: pointer; }
 .field-stack { gap: 6px; margin-top: 10px; }
 .stat-field { min-height: 44px; grid-template-columns: 70px minmax(0,1fr) 68px; gap: 6px; }
@@ -216,13 +178,6 @@ body { font-size: 14px; line-height: 1.4; }
 .chip, .more-chip { min-height: 36px; padding: 5px 8px; font-size: 12px; }
 .buff-row { gap: 5px; margin-top: 8px; }
 .damage-dock { background: #243640; border: 1px solid #466272; }
-.damage-dock tbody { padding: 6px; }
-.damage-dock tr { background: #2a3e4a; border-color: #4c6573; padding: 8px; gap: 5px 9px; margin-bottom: 6px; }
-.damage-dock td { height: auto; min-height: 0; font-size: 16px; }
-.damage-dock td:not(:first-child) { grid-template-columns: 30px minmax(0,1fr); }
-.damage-dock .damage-value { font-size: 19px; }
-.damage-dock .damage-detail-row { background: #20313b !important; }
-.damage-dock .level-input { height: 32px; width: 48px; font-size: 16px; }
 .damage-dock .skill-cell { gap: 7px; }
 .speed-solver-page, .readiness-page, .speed-grid, .speed-card, .speed-results,
 .speed-input-list, .readiness-list, .readiness-side, .speed-row, .readiness-row { min-width: 0; max-width: 100%; }
@@ -267,3 +222,58 @@ body { font-size: 14px; line-height: 1.4; }
   .snapshot-stats small { font-size: 10px; }
   .snapshot-name { gap: 8px; }
 }
+
+/* Android damage overview */
+.mobile-duel-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:8px; min-height:0; align-items:stretch; }
+.mobile-combatant { min-width:0; }
+.mobile-combatant__summary { width:100%; height:100%; display:flex; flex-direction:column; gap:9px; padding:12px clamp(7px,2.5vw,14px); border:1px solid #405260; border-radius:14px; text-align:left; color:#f3f8ff; background:#212d38; }
+.defense .mobile-combatant__summary { background:#e6e3dc; color:#182737; border-color:#efeae0; }
+.mobile-combatant__summary > span { display:flex; align-items:center; justify-content:space-between; width:100%; min-width:0; }
+.card-label { font-size:12px; color:#69d3ff; font-weight:700; }
+.defense .card-label { color:#076996; }
+.mobile-combatant__summary .card-person, .mobile-combatant__summary .card-art, .mobile-combatant__summary .card-effects { justify-content:flex-start; gap:6px; }
+.card-person > img { width:clamp(34px,11vw,52px); aspect-ratio:1; border-radius:50%; }
+.card-person > span,.card-art span { min-width:0; }
+.card-person strong { display:block; line-height:1.2; font-size:clamp(13px,4vw,18px); overflow-wrap:anywhere; }
+.card-person span img { height:16px; margin:3px 4px 0 0; }
+.card-art { background:#0002; padding:5px 3px; border-radius:8px; font-size:11px; }
+.card-art span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.card-art b { margin-left:auto; }
+.card-art img,.card-effects img { width:21px; height:21px; object-fit:contain; }
+.card-stat { font-size:13px; gap:3px; overflow-wrap:anywhere; }
+.card-stat b { flex-shrink:0; white-space:nowrap; font:bold clamp(16px,4.6vw,20px) Arial,sans-serif; font-variant-numeric:tabular-nums; }
+.card-effects { flex-wrap:wrap; margin-top:auto; border-top:1px solid #8595aa55; padding-top:8px; font-size:12px; min-height:30px; }
+html:has(.combat-scrim),body:has(.combat-scrim) { overflow:hidden; }
+.combat-scrim { position:fixed; inset:0; background:#020812a6; z-index:220; display:flex; align-items:flex-end; justify-content:center; }
+.mobile-combatant__body { width:min(100%,600px); max-height:88dvh; background:#1c2833; border-radius:20px 20px 0 0; overflow:auto; overscroll-behavior:contain; padding-bottom:calc(16px + env(safe-area-inset-bottom)); }
+.combat-sheet-head,.mobile-levels,.download-channels { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; }
+.combat-sheet-head { position:sticky; top:0; z-index:3; background:#1c2833; border-bottom:1px solid #405260; color:#9ddfff; }
+.mobile-combatant__collapse,.download-channels button { border-radius:9px; padding:0 18px; min-height:40px; background:#087ea9; border:none; color:white; }
+.download-channels button { flex:1; }
+.download-channels button[aria-pressed=false] { background:#304353; }
+.mobile-levels { flex-wrap:wrap; }
+.mobile-levels label { display:grid; gap:6px; font-size:13px; }
+.mobile-damage-title { font-size:17px; margin:16px 0 8px; }
+.damage-dock table { width:100%; min-width:0; table-layout:fixed; border-collapse:collapse; }
+.damage-dock th,.damage-dock td { width:19%; padding:8px 1px; height:54px; border-right:0; text-align:center; font-size:clamp(12px,3.6vw,17px); overflow-wrap:anywhere; }
+.damage-dock th { height:36px; font-size:12px; color:#b6cad8; background:#304351; }
+.damage-dock :is(td,th):first-child { width:24%; padding-left:5px; text-align:left; font-size:12px; }
+.damage-dock .skill-cell { gap:4px; white-space:normal; }
+.damage-dock .skill-cell img { width:clamp(20px,6vw,30px); height:auto; }
+.damage-dock .skill-cell span { min-width:0; overflow-wrap:anywhere; }
+.damage-dock .damage-value { font-weight:700; letter-spacing:-.25px; }
+.damage-dock td:nth-child(2) .damage-value { color:#68d5ff; }
+.damage-dock .damage-percent { font-size:clamp(9px,2.7vw,12px); margin-top:4px; }
+.damage-dock .damage-detail-row td { height:40px; background:#1c2b36; font-size:12px; }
+.damage-dock .damage-detail-row td:first-child { padding-left:8px; font-size:11px; }
+
+.mobile-range { position:relative; min-width:0; display:flex; align-items:center; height:40px; }
+.mobile-range input { width:100%; margin:0; }
+@media (pointer:coarse) {
+  .range-gesture { position:absolute; inset:0; touch-action:pan-y; }
+}
+
+.card-effects .card-stack { display:inline-flex; align-items:center; gap:3px; padding:2px 5px 2px 2px; border-radius:6px; background:#0002; white-space:nowrap; font-size:12px; }
+.card-effects .card-stack img { width:18px; height:18px; }
+.card-stack b { color:#83dfff; font:bold 14px Arial,sans-serif; }
+.defense .card-stack b { color:#005880; }
